@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TIC Scan → Update Status</title>
+  <style>
+    body { font-family: Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #f7f9fb; color: #111; }
+    .wrap { max-width: 640px; margin: 48px auto; background: #fff; border-radius: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.06); padding: 24px; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    .muted { color:#666; font-size: 13px; }
+    .box { margin-top: 16px; padding: 16px; background:#f0f4f8; border-radius:8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+    .ok { color:#0a7f32; } .err { color:#b00020; } .warn { color:#b36b00; }
+    .spinner { width: 22px; height: 22px; border:3px solid #e0e6ec; border-top-color:#2b6cb0; border-radius:50%; animation:spin 1s linear infinite; display:inline-block; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg) } }
+    .center { text-align:center; margin-top: 16px; }
+    button { background:#2b6cb0; color:#fff; border:0; border-radius:8px; padding:10px 16px; font-weight:600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>TIC – Scan</h1>
+    <div class="muted">Scanning pallet and updating status…</div>
+    <div class="box" id="info">Preparing…</div>
+    <div class="center" id="act"><span class="spinner"></span> Working</div>
+  </div>
+
+<script>
+(function(){
+  const qs = new URLSearchParams(location.search);
+  const palletId = (qs.get('palletId')||'').trim();
+  const info = document.getElementById('info');
+  const act  = document.getElementById('act');
+
+  function show(cls, msg){ info.className='box ' + cls; info.textContent=msg; }
+
+  if(!palletId){
+    show('err', 'ERR: No Pallet ID – the QR link must include ?palletId=123');
+    act.innerHTML = '<button onclick="history.back()">Go back</button>';
+    return;
+  }
+
+  show('', 'Pallet: ' + palletId + '
+Calling Flow…');
+
+  fetch('https://efeb1f9134eaee2a850a927d2324eb.a6.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/d1f187b903fe48caa91d50f57e03a9d6/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=NGI8--DuCPTzJlWCnA9FeuMdipFfpG-wY3_rSpzOhDE', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ palletId })
+  })
+  .then(async r => {
+    const txt = await r.text();
+    if(r.ok){
+      if(/^OK:/i.test(txt)){ show('ok', txt); }
+      else if(/^SKIP:/i.test(txt)){ show('warn', txt); }
+      else if(/^ERR:/i.test(txt)){ show('err', txt); }
+      else { show('', txt); }
+      act.innerHTML = '<button onclick="window.close()">Close</button>';
+    } else {
+      show('err', 'Flow error ' + r.status + ': ' + txt);
+      act.innerHTML = '<button onclick="location.reload()">Try again</button>';
+    }
+  })
+  .catch(e => {
+    show('err', 'Network error: ' + e);
+    act.innerHTML = '<button onclick="location.reload()">Try again</button>';
+  });
+})();
+</script>
+</body>
+</html>
